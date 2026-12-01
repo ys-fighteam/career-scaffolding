@@ -974,6 +974,7 @@ def inject_design_styles():
     st.markdown(
         """
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20,400,0,0" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
         <style>
         .ms-icon {
             font-family: 'Material Symbols Outlined';
@@ -1973,10 +1974,86 @@ def render_v9_theme():
     }
     .stApp { background: var(--og-bg) !important; color: var(--og-text); }
     [data-testid="stAppViewContainer"] { background: var(--og-bg) !important; }
+    [data-testid="stHeader"] { background: transparent !important; }
     [data-testid="stMainBlockContainer"] { max-width: 870px !important; padding-top: 1.2rem !important; padding-bottom: 5rem !important; }
-    [data-testid="stSidebar"] { background: #F5F2FF !important; border-right: 1px solid var(--og-border); }
-    [data-testid="stSidebar"] [data-testid="stButton"] button { justify-content: flex-start; }
-    [data-testid="stSidebar"] h4, [data-testid="stSidebar"] h3 { color: var(--og-text) !important; }
+    [data-testid="stSidebar"] { background: #F5F2FF !important; border-right: 1px solid var(--og-border) !important; color: var(--og-text) !important; }
+    [data-testid="stSidebarHeader"] { padding: 0.75rem 0.9rem 0.25rem !important; }
+    [data-testid="stSidebarUserContent"] { padding: 0.75rem 1rem 2rem !important; }
+    [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] {
+      background: transparent !important;
+      border: none !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.45rem !important; }
+    [data-testid="stSidebar"] h4, [data-testid="stSidebar"] h3 {
+      color: var(--og-text) !important;
+      font-size: 0.95rem !important;
+      margin: 0.35rem 0 0.2rem !important;
+    }
+    [data-testid="stSidebar"] label, [data-testid="stSidebar"] p { color: var(--og-text); }
+    [data-testid="stSidebar"] hr { margin: 0.75rem 0 !important; border-color: #E2DCF5 !important; }
+    [data-testid="stSidebar"] [data-testid="stProgress"] p {
+      color: var(--og-text) !important;
+      font-size: 0.84rem !important;
+      font-weight: 650 !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stProgress"] div[role="progressbar"] { background: #E4DFF5 !important; }
+    [data-testid="stSidebar"] [data-testid="stButton"] button,
+    [data-testid="stSidebar"] div.stButton > button {
+      justify-content: flex-start !important;
+      align-items: center !important;
+      text-align: left !important;
+      gap: 0.45rem !important;
+      padding: 0.5rem 0.75rem !important;
+      min-height: 2.35rem !important;
+      height: auto !important;
+      line-height: 1.35 !important;
+      font-size: 0.86rem !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stButton"] button p,
+    [data-testid="stSidebar"] div.stButton > button p {
+      margin: 0 !important;
+      text-align: left !important;
+      white-space: normal !important;
+      word-break: keep-all !important;
+      line-height: 1.35 !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stButton"] button [data-testid="stIconMaterial"] {
+      flex-shrink: 0 !important;
+    }
+    [data-testid="stSidebar"] div.stButton > button:not([kind="primary"]):not([data-testid="stBaseButton-primary"]):not(:disabled) {
+      background: #FFFFFF !important;
+      border: 1px solid #E2DCF5 !important;
+      color: var(--og-text) !important;
+    }
+    [data-testid="stSidebar"] div.stButton > button:not([kind="primary"]):not([data-testid="stBaseButton-primary"]):not(:disabled):hover {
+      background: #EFEAFF !important;
+      border-color: #CFC5F8 !important;
+    }
+    [data-testid="stSidebar"] div.stButton > button:disabled {
+      background: rgba(255, 255, 255, 0.55) !important;
+      border: 1px solid #E8E3F7 !important;
+      color: #8D88A8 !important;
+      opacity: 1 !important;
+      cursor: not-allowed !important;
+    }
+    [data-testid="stSidebar"] div.stButton > button:disabled p,
+    [data-testid="stSidebar"] div.stButton > button:disabled span {
+      color: #8D88A8 !important;
+    }
+    [data-testid="stSidebar"] div.stButton > button[kind="primary"] p,
+    [data-testid="stSidebar"] div.stButton > button[kind="primary"] span,
+    [data-testid="stSidebar"] div.stButton > button[data-testid="stBaseButton-primary"] p,
+    [data-testid="stSidebar"] div.stButton > button[data-testid="stBaseButton-primary"] span {
+      color: #FFFFFF !important;
+    }
+    [data-testid="stSidebarCollapseButton"] button,
+    [data-testid="stSidebarCollapsedControl"] button,
+    [data-testid="collapsedControl"] button {
+      color: var(--og-primary-dark) !important;
+    }
     h1, h2, h3, h4, h5 { color: var(--og-text) !important; letter-spacing: -.035em !important; }
     h1 { font-size: clamp(1.48rem, 4vw, 2.15rem) !important; font-weight: 790 !important; }
     h2 { font-weight: 760 !important; }
@@ -1987,15 +2064,37 @@ def render_v9_theme():
     div[data-testid="stExpander"] { border: 1px solid var(--og-border) !important; border-radius: 14px !important; background: #FFF !important; }
     div[data-testid="stExpander"] details summary { color: var(--og-primary-dark); font-weight: 650; }
     .stButton button, .stDownloadButton button, .stLinkButton a { border-radius: 12px !important; font-weight: 650 !important; transition: background-color .15s, transform .15s; }
-    .stButton button:hover, .stDownloadButton button:hover, .stLinkButton a:hover { transform: translateY(-1px); }
-    div.stButton > button[kind="primary"], div.stDownloadButton > button[kind="primary"] {
+    .stButton button:not(:disabled):hover, .stDownloadButton button:not(:disabled):hover, .stLinkButton a:hover { transform: translateY(-1px); }
+    div.stButton > button[kind="primary"],
+    div.stDownloadButton > button[kind="primary"],
+    div.stButton > button[data-testid="stBaseButton-primary"],
+    div.stDownloadButton > button[data-testid="stBaseButton-primary"] {
         color: #FFF !important; background: var(--og-primary) !important; border-color: var(--og-primary) !important;
         box-shadow: 0 4px 12px rgba(104,81,245,.19);
     }
-    div.stButton > button[kind="primary"]:hover, div.stDownloadButton > button[kind="primary"]:hover { background: var(--og-primary-dark) !important; }
+    div.stButton > button[kind="primary"]:hover,
+    div.stDownloadButton > button[kind="primary"]:hover,
+    div.stButton > button[data-testid="stBaseButton-primary"]:hover,
+    div.stDownloadButton > button[data-testid="stBaseButton-primary"]:hover { background: var(--og-primary-dark) !important; }
     .stButton button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid #B2A7FF !important; outline-offset: 2px !important; }
-    div[data-testid="stTextArea"] textarea, div[data-testid="stTextInput"] input { border: 1px solid #DDD9F0 !important; border-radius: 13px !important; background: #FFF !important; color: var(--og-text) !important; }
-    div[data-testid="stTextArea"] textarea:focus, div[data-testid="stTextInput"] input:focus { border-color: var(--og-primary) !important; box-shadow: 0 0 0 3px #EFEBFF !important; }
+    div[data-testid="stTextArea"] textarea { border: 1px solid #DDD9F0 !important; border-radius: 13px !important; background: #FFF !important; color: var(--og-text) !important; }
+    div[data-testid="stTextArea"] textarea:focus { border-color: var(--og-primary) !important; box-shadow: 0 0 0 3px #EFEBFF !important; }
+    div[data-testid="stTextInput"] [data-baseweb="input"] {
+      border: 1px solid #DDD9F0 !important;
+      border-radius: 13px !important;
+      background: #FFF !important;
+    }
+    div[data-testid="stTextInput"] [data-baseweb="input"]:focus-within {
+      border-color: var(--og-primary) !important;
+      box-shadow: 0 0 0 3px #EFEBFF !important;
+    }
+    div[data-testid="stTextInput"] [data-baseweb="base-input"],
+    div[data-testid="stTextInput"] input {
+      border: none !important;
+      box-shadow: none !important;
+      background: transparent !important;
+      color: var(--og-text) !important;
+    }
     [data-testid="stProgress"] div[role="progressbar"] > div { background: linear-gradient(90deg, var(--og-primary), var(--og-coral)) !important; }
     input[type="radio"], input[type="checkbox"] { accent-color: var(--og-primary) !important; }
     .ongil-v9-hero { padding: 25px 28px; margin: 4px 0 20px; color: white; border-radius: 22px;

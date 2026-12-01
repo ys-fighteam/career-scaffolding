@@ -144,6 +144,43 @@
       margin-right: 6px
     }
 
+    .hint-spec {
+      font-size: .8rem;
+      color: #365763;
+      margin-top: 2px
+    }
+
+    .hint-ex-list {
+      margin: 4px 0 0;
+      padding-left: 16px
+    }
+
+    .hint-ex-list li {
+      margin: 2px 0
+    }
+
+    .hint-more {
+      margin: 6px 0 0;
+      padding: 6px 10px;
+      background: #fff;
+      border: 1px solid rgba(22, 125, 136, .2);
+      border-radius: 6px
+    }
+
+    .hint-more summary {
+      font-size: .8rem;
+      color: var(--main);
+      font-weight: 600
+    }
+
+    .fb-jump {
+      margin-top: 10px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center
+    }
+
     .levels {
       display: flex;
       gap: 6px;
@@ -220,6 +257,43 @@
     }
 
     .fb b {
+      color: var(--main)
+    }
+
+    .fb-item {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(22, 125, 136, .14);
+      line-height: 1.6;
+      word-break: keep-all
+    }
+
+    .fb-item:first-of-type {
+      margin-top: 6px
+    }
+
+    .fb-tag {
+      display: inline-block;
+      font-weight: 700;
+      font-size: .8rem;
+      padding: 1px 7px;
+      border-radius: 999px;
+      margin-right: 6px;
+      vertical-align: baseline
+    }
+
+    .fb-tag.good {
+      background: #e8f7ef;
+      color: #166534
+    }
+
+    .fb-tag.improve {
+      background: #fef3e2;
+      color: #9a5400
+    }
+
+    .fb-tag.question {
+      background: var(--soft);
       color: var(--main)
     }
 
@@ -468,81 +542,161 @@
     const LEVELS = [
       {
         n: 1, name: '일단 찍먹', desc: '가볍게 시작하며 이 역량이 무엇인지 경험해요',
-        ai: '초심자: 쉬운 말로 작은 첫 행동 1~2개 제시'
+        ai: '초심자: 쉬운 말 사용, 개선점·질문에서 작은 첫 행동 1개 방향 제시'
       },
       {
         n: 2, name: '기본기 쌓기', desc: '기본 절차를 따라 하며 기초를 다져요',
-        ai: '기초: 표준 절차와 짧은 예시 제시, 본인 상황 맞게 수정 유도'
+        ai: '기초: 표준 절차나 짧은 예시 방향을 짚고 본인 상황에 맞게 수정 유도'
       },
       {
         n: 3, name: '제법 잘함', desc: '익숙한 과제는 스스로 수행해요',
-        ai: '중급: 강점 1줄+구체화 질문 1개(절차 제시 금지)'
+        ai: '중급: 절차 제시 금지, 구체화 중심의 개선점·수정 질문'
       },
       {
         n: 4, name: '고수 모드', desc: '새로운 상황에도 배운 방법을 적용·조정해요',
-        ai: '숙련: 절차 금지, 가정·우선순위 점검 질문 1개'
+        ai: '숙련: 절차 제시 금지, 가정·우선순위 점검 중심의 개선점·수정 질문'
       },
       {
         n: 5, name: '완전 정복', desc: '복잡한 과제도 독립적으로 수행하고 설명해요',
-        ai: '독립: 방법 금지, 일정·검증·리스크 메타 질문 1개'
+        ai: '독립: 방법 제시 금지, 일정·검증·리스크 메타 점검 중심의 개선점·수정 질문'
       }
     ];
     const QUESTIONS = [
       {
         id: 'q1', short: '현재 상태', label: '1. 현재 상태', ph: '이 역량을 어디까지 해봤고, 지금 무엇이 가장 막히나요?',
-        hintD: '사실을 적어보세요. 예: "수업에서 배웠고, 실전에서 쓸 때마다 어디서부터 시작할지 막혀요"',
+        spec: '권장 1~2문장 · 포함 요소: [해본 경험/수준] + [지금 가장 막히는 지점]',
+        hintD: '최근 경험과 막히는 지점을 사실대로 적어보세요.',
+        examples: [
+          '수업에서 기초 개념은 배웠지만, 실제 과제에서 어디서부터 시작할지 막힙니다',
+          '팀 프로젝트에서 한 번 맡아봤지만 기준 없이 감으로 처리해 결과물이 아쉬웠습니다'
+        ],
         hintQ: '가장 최근 경험 하나와 그때 막힌 지점은 무엇이었나요?',
         minLen: 5
       },
       {
         id: 'q2', short: '4주 목표', label: '2. 4주 목표와 완료 기준', ph: '4주 후 무엇을 할 수 있게 되고, 무엇으로 달성을 확인하나요?',
-        hintD: '"행동 + 결과물 + 확인 기준"을 한 문장으로. 예: "가상 데이터로 분석 보고서 1장을 쓰고 동료 피드백을 받는다"',
+        spec: '권장 1~2문장 · 포함 요소: [행동] + [산출물] + [완료 확인 기준] (4주 = 주 1~2회, 총 4~8회 분량)',
+        hintD: '"행동 + 산출물 + 확인 기준"이 드러나게 적고, 4주 안에 끝낼 수 있는 크기로 잡으세요.',
+        examples: [
+          '가상 데이터 1건으로 분석 보고서 1쪽을 작성해 동료 1명에게 이해도 피드백을 받는다',
+          '실제 사례 2건을 조사해 문제 정의서 1장을 완성하고 체크리스트 5개 항목을 모두 충족한다'
+        ],
         hintQ: '그 목표가 4주 안에 현실적인 이유는? 달성 여부를 판정할 가장 엄격한 기준은?',
         minLen: 5
       },
       {
         id: 'q3', short: '첫 활동', label: '3. 이번 주 첫 활동', ph: '이번 주에 시도할 가장 작은 활동 하나는?',
-        hintD: '30~60분 안에 끝낼 수 있게. 예: "공개 데이터셋 하나를 열어 컬럼 의미 정리하기"',
+        spec: '권장 1~2문장 · 포함 요소: [30~60분 내 끝낼 행동] + [만들 작은 결과물]',
+        hintD: '이번 주에 30~60분 안에 끝낼 수 있는 가장 작은 실행 단위 1개를 정하세요.',
+        examples: [
+          '공개 데이터셋 1개를 열어 컬럼 의미와 결측치 현황을 메모 5줄로 정리하기',
+          '관련 기사·사례 3건을 읽고 해결하고 싶은 불편 1가지를 한 문장으로 적어두기'
+        ],
         hintQ: '그 활동이 목표 달성에 가장 크게 기여하는 이유는 무엇인가요?',
         minLen: 5
       },
       {
         id: 'q4', short: '실행 일정', label: '4. 언제, 몇 분?', ph: '요일·시간·소요 시간을 정해보세요.',
-        hintD: '캘린더에 바로 적을 수 있게. 예: "수요일 저녁 8시, 40분"',
+        spec: '권장 1~2문장 · 포함 요소: [요일·시작 시간] + [소요 시간(분)] + [장소 또는 못 지킬 때 대안]',
+        hintD: '캘린더에 바로 넣을 수 있게 요일·시간·분량을 적고, 못 지킬 때의 대체 시간도 적어보세요.',
+        examples: [
+          '수요일 저녁 8시, 40분 (도서관) · 못 하면 목요일 오후 3시로 이동',
+          '토요일 오전 10시, 50분 (집 책상) · 집중 안 되면 25분씩 2회로 나눠 실행'
+        ],
         hintQ: '그 시간을 지키지 못할 가장 가능성 높은 상황과 대안은?',
         minLen: 4
       }
     ];
     const SKILL_EXAMPLES = {
       '데이터 분석·해석': {
-        q1: '예: 엑셀·파이썬 기초는 배웠지만 실제 데이터에서 핵심 지표를 고르는 게 막혀요',
-        q2: '예: 공공 데이터 1건을 분석해 인사이트 보고서 1쪽을 작성하고 피드백을 받는다',
-        q3: '예: 캐글·공공데이터포털에서 데이터셋 1개를 열어 결측치와 컬럼 의미 정리하기',
-        q4: '예: 수요일 저녁 8시, 40분 (도서관)'
+        q1: [
+          '엑셀·파이썬 기초는 배웠지만 실제 데이터에서 핵심 지표를 고르는 게 막혀요',
+          '통계 수업에서 회귀분석은 돌려봤지만 결과 수치를 의사결정 문장으로 해석하기 어렵습니다'
+        ],
+        q2: [
+          '공공 데이터 1건을 분석해 인사이트 보고서 1쪽을 작성하고 동료 피드백을 받는다',
+          '관심 분야 데이터로 핵심 지표 3개를 시각화한 대시보드 1페이지를 만들고 해석 3줄을 검증받는다'
+        ],
+        q3: [
+          '캐글·공공데이터포털에서 데이터셋 1개를 열어 결측치와 컬럼 의미 정리하기',
+          '분석할 질문 2개를 먼저 적고 필요한 변수 3개가 데이터에 있는지 확인하기'
+        ],
+        q4: [
+          '수요일 저녁 8시, 40분 (도서관) · 못 하면 금요일 오전 10시로 이동',
+          '토요일 오전 11시, 50분 (카페) · 데이터 탐색 25분 + 메모 정리 25분'
+        ]
       },
       '문제 정의·기획': {
-        q1: '예: 아이디어 회의는 해봤지만 사용자 문제를 한 문장으로 좁히는 게 어렵습니다',
-        q2: '예: 타깃 사용자 3명 인터뷰를 바탕으로 문제 정의서 1장을 완성한다',
-        q3: '예: 해결하고 싶은 불편 사례 3가지를 적고 가장 시급한 1가지를 고르기',
-        q4: '예: 화요일 오후 4시, 45분'
+        q1: [
+          '아이디어 회의는 해봤지만 사용자 문제를 한 문장으로 좁히는 게 어렵습니다',
+          '기획안 초안은 쓰지만 타깃 사용자와 근거가 부족해 설득력이 떨어진다는 피드백을 받았습니다'
+        ],
+        q2: [
+          '타깃 사용자 3명 인터뷰를 바탕으로 문제 정의서 1장을 완성하고 동료에게 핵심 문제 명확성을 점검받는다',
+          '불편 사례 5건을 비교해 우선순위 표와 1페이지 기획서를 작성하고 기준 4개 충족 여부를 확인한다'
+        ],
+        q3: [
+          '해결하고 싶은 불편 사례 3가지를 적고 가장 시급한 1가지를 선정 기준과 함께 고르기',
+          '타깃 사용자 후보 2명에게 물어볼 인터뷰 질문 5개를 초안으로 작성하기'
+        ],
+        q4: [
+          '화요일 오후 4시, 45분 (공강 시간 열람실) · 못 하면 수요일 저녁 9시',
+          '일요일 오후 2시, 40분 (집) · 사례 조사 20분 + 한 문장 요약 20분'
+        ]
       },
       '프로그래밍·구현': {
-        q1: '예: 문법 강의는 들었지만 에러가 날 때 혼자 디버깅하는 데 시간이 오래 걸립니다',
-        q2: '예: 작은 웹 기능 1개를 직접 구현해 GitHub에 올리고 동작을 확인한다',
-        q3: '예: 구현할 기능의 입력과 출력 조건을 5줄로 정리하고 테스트 1개 작성하기',
-        q4: '예: 목요일 저녁 7시, 50분'
+        q1: [
+          '문법 강의는 들었지만 에러가 날 때 혼자 디버깅하는 데 시간이 오래 걸립니다',
+          '튜토리얼 코드는 따라 치지만 요구사항을 보고 처음부터 함수를 설계하는 단계에서 막힙니다'
+        ],
+        q2: [
+          '작은 웹 기능 1개를 직접 구현해 GitHub에 올리고 핵심 테스트 케이스 3개가 모두 통과하는지 확인한다',
+          'CLI 미니 도구 1개를 작성해 README와 실행 예시를 남기고 동료 1명이 그대로 실행할 수 있는지 검증한다'
+        ],
+        q3: [
+          '구현할 기능의 입력과 출력 조건을 5줄로 정리하고 실패하는 테스트 1개 먼저 작성하기',
+          '기존 에러 로그 1건을 골라 원인 가설 2가지와 확인 방법을 노트에 정리하기'
+        ],
+        q4: [
+          '목요일 저녁 7시, 50분 (노트북 앞) · 못 하면 금요일 저녁 8시로 이동',
+          '수요일 밤 9시, 40분 · 설계 15분 + 구현·테스트 25분'
+        ]
       },
       '발표·커뮤니케이션': {
-        q1: '예: 대본은 쓰지만 발표할 때 핵심 메시지가 청중에게 잘 전달되는지 불안합니다',
-        q2: '예: 3분 발표 슬라이드 5장을 만들고 동료 앞에서 1회 시연 후 피드백을 받는다',
-        q3: '예: 발표 핵심 메시지 1문장과 도입·본론·결론 3단 구조 메모하기',
-        q4: '예: 금요일 오후 3시, 30분'
+        q1: [
+          '대본은 쓰지만 발표할 때 핵심 메시지가 청중에게 잘 전달되는지 불안합니다',
+          '슬라이드에 내용을 너무 많이 넣어 3분 안에 핵심만 압축해 말하는 게 어렵습니다'
+        ],
+        q2: [
+          '3분 발표 슬라이드 5장을 만들고 동료 앞에서 1회 시연 후 "핵심 메시지 기억 여부" 피드백을 받는다',
+          '발표 리허설을 2회 녹화해 시간 초과 없이(3분±15초) 말끝 흐림을 절반 이하로 줄였는지 확인한다'
+        ],
+        q3: [
+          '발표 핵심 메시지 1문장과 도입·본론·결론 3단 구조를 메모 6줄로 정리하기',
+          '기존 발표 자료 3장을 골라 청중이 10초 안에 이해할 제목 문장으로 고쳐 쓰기'
+        ],
+        q4: [
+          '금요일 오후 3시, 30분 (빈 강의실/집) · 못 하면 토요일 오전 10시',
+          '화요일 저녁 8시 30분, 35분 · 구조 정리 20분 + 소리 내어 1회 읽기 15분'
+        ]
       },
       '팀 프로젝트 리더십': {
-        q1: '예: 팀플에서 일정 관리를 맡았지만 역할 분배와 진행 점검 기준이 모호했습니다',
-        q2: '예: 4주 팀 일정표와 주간 체크인 양식을 만들어 회의 2회를 주도한다',
-        q3: '예: 이번 주 팀 목표 1개와 팀원별 1주 단위 할 일을 표로 정리하기',
-        q4: '예: 월요일 오전 10시, 30분'
+        q1: [
+          '팀플에서 일정 관리를 맡았지만 역할 분배와 진행 점검 기준이 모호했습니다',
+          '회의를 진행할 때 의견이 흩어져도 결론을 정리하고 마감 기한을 확정하는 데 어려움이 있습니다'
+        ],
+        q2: [
+          '4주 팀 일정표와 주간 체크인 양식을 만들어 회의 2회를 주도하고 팀원 전원에게 명확성 피드백을 받는다',
+          '역할·마감·완료 기준이 적힌 작업 보드를 운영해 4주간 마감 누락 건수를 0건으로 유지한다'
+        ],
+        q3: [
+          '이번 주 팀 목표 1개와 팀원별 1주 단위 할 일·완료 기준을 표로 정리하기',
+          '다음 15분 팀 회의 안건 3개와 결정해야 할 사항 2가지를 미리 공유 문서에 적기'
+        ],
+        q4: [
+          '월요일 오전 10시, 30분 (회의 전 준비) · 못 하면 일요일 밤 9시로 이동',
+          '수요일 오후 5시, 30분 · 진행 현황 점검 15분 + 다음 주 안건 정리 15분'
+        ]
       }
     };
     let state = { level: 3, skill: '', answers: {}, currentQ: 0, maxQ: 0, viewAll: false, feedbacks: {}, summary: '' };
@@ -563,21 +717,25 @@
     function hintHtmlFor(q) {
       const skill = (state.skill || '').trim();
       const customEx = SKILL_EXAMPLES[skill] && SKILL_EXAMPLES[skill][q.id];
-      const parts = q.hintD.split(' 예: ');
-      const guideText = (skill && !customEx ? '[' + skill + '] ' : '') + parts[0];
-      const exampleText = customEx
-        ? customEx.replace(/^예:\s*/, '')
-        : (parts[1] ? parts[1].replace(/^"|"$/g, '') : '');
+      const guideText = (skill && !customEx ? '[' + skill + '] ' : '') + q.hintD;
+      const examples = customEx || q.examples || [];
       const questionLines = q.hintQ.split('? ').map((t, i, arr) => i < arr.length - 1 ? t + '?' : t);
+      const guideBlock =
+        '<div class="hint-item"><span class="hint-tag">작성 가이드</span>' + esc(guideText) +
+        (q.spec ? '<div class="hint-spec">' + esc(q.spec) + '</div>' : '') + '</div>' +
+        (examples.length
+          ? '<div class="hint-item"><span class="hint-tag">예시</span><ul class="hint-ex-list">' +
+            examples.map(ex => '<li>' + esc(ex) + '</li>').join('') + '</ul></div>'
+          : '');
       const items = [];
       if (state.level <= 3) {
-        items.push('<div class="hint-item"><span class="hint-tag">작성 가이드</span>' + esc(guideText) + '</div>');
-        if (exampleText) {
-          items.push('<div class="hint-item"><span class="hint-tag">예시</span>' + esc(exampleText) + '</div>');
-        }
+        items.push(guideBlock);
       }
       if (state.level >= 3) {
         items.push('<div class="hint-item"><span class="hint-tag">점검 질문</span>' + questionLines.map(esc).join('<br>') + '</div>');
+      }
+      if (state.level >= 4) {
+        items.push('<details class="hint-more"><summary>막힐 때 참고: 작성 가이드 · 예시 펼치기</summary>' + guideBlock + '</details>');
       }
       return items.join('');
     }
@@ -611,11 +769,22 @@
         };
       });
     }
+    function feedbackHtmlFor(fb) {
+      if (!fb) return '';
+      if (typeof fb === 'object') {
+        const rows = [];
+        if (fb.g) rows.push('<div class="fb-item"><span class="fb-tag good">잘한 점</span>' + esc(fb.g) + '</div>');
+        if (fb.i) rows.push('<div class="fb-item"><span class="fb-tag improve">가장 중요한 개선점</span>' + esc(fb.i) + '</div>');
+        if (fb.q) rows.push('<div class="fb-item"><span class="fb-tag question">수정 질문</span>' + esc(fb.q) + '</div>');
+        if (rows.length) return '<b>AI 피드백</b>' + rows.join('');
+      }
+      return '<b>AI 피드백</b>\n' + esc(typeof fb === 'string' ? fb : JSON.stringify(fb));
+    }
     function questionBlockHtml(q, idx, singleMode) {
       const val = state.answers[q.id] || '';
       const done = isAnswered(q);
       const fb = state.feedbacks && state.feedbacks[q.id];
-      const fbHtml = '<div class="fb' + (fb ? ' on' : '') + '" id="fb-' + q.id + '">' + (fb ? '<b>AI 피드백</b>\n' + esc(fb) : '') + '</div>';
+      const fbHtml = '<div class="fb' + (fb ? ' on' : '') + '" id="fb-' + q.id + '">' + feedbackHtmlFor(fb) + '</div>';
       const navHtml = singleMode
         ? '<div class="q-actions">' +
             '<button type="button" class="btn ghost sm" id="prevQBtn"' + (idx === 0 ? ' disabled' : '') + '><span class="material-symbols-outlined">arrow_back</span>이전</button>' +
@@ -683,6 +852,23 @@
         return '';
       }
     }
+    function renderSummary() {
+      const el = $('aiSummary');
+      if (!state.summary) { el.classList.remove('on'); el.innerHTML = ''; return; }
+      const fbIds = QUESTIONS.map(q => q.id).filter(id => state.feedbacks && state.feedbacks[id]);
+      const jumpHtml = fbIds.length
+        ? '<div class="fb-jump"><button type="button" class="btn ghost sm" id="jumpFbBtn"><span class="material-symbols-outlined">arrow_upward</span>2단계 질문별 피드백 보러 가기 (' + fbIds.length + '개)</button><span class="note">각 질문 입력창 바로 아래에 잘한 점·개선점·수정 질문이 표시됩니다.</span></div>'
+        : '';
+      el.innerHTML = '<b>총평</b>\n' + esc(state.summary) + jumpHtml;
+      el.classList.add('on');
+      if ($('jumpFbBtn')) {
+        $('jumpFbBtn').onclick = () => {
+          if (!state.viewAll) { state.viewAll = true; save(); renderQuestions(); }
+          const first = $('fb-' + fbIds[0]) || $('questions');
+          if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
+      }
+    }
     async function aiFeedback() {
       const key = $('apiKey').value.trim();
       if (!key) { $('aiStatus').className = 'status err'; $('aiStatus').textContent = 'API 키를 먼저 입력해 주세요. 키가 없어도 2단계의 고정 안내로 계획을 완성할 수 있어요.'; return }
@@ -692,22 +878,31 @@
       const l = LEVELS[state.level - 1];
       const skill = ($('skill').value.trim() || '미지정').slice(0, 40);
       const answeredQs = QUESTIONS.filter(q => (state.answers[q.id] || '').trim());
-      const qa = answeredQs.map(q => q.id + ':' + state.answers[q.id].trim().replace(/\s+/g, ' ').slice(0, 180)).join('\n');
-      const reqKey = l.n + '|' + skill + '|' + qa;
+      const qa = answeredQs.map(q => q.id + '(' + q.short + '): ' + state.answers[q.id].trim().replace(/\s+/g, ' ').slice(0, 180)).join('\n');
+      const reqKey = 'v3|' + l.n + '|' + skill + '|' + qa;
       if (state.lastAiKey && state.lastAiKey === reqKey && state.summary) {
         st.className = 'status ok';
         st.textContent = '이전과 동일한 내용이라 API 호출을 생략했습니다. 답변·레벨·역량을 수정한 뒤 다시 요청해 주세요.';
         return;
       }
-      const keysHint = answeredQs.map(q => '"' + q.id + '":"구체적 피드백 2~3문장"').join(',');
-      const sys = '진로코치. LV' + l.n + ' ' + l.ai + '. 대필금지. JSON만:{' + keysHint + ',"s":"전체 총평 2문장"}';
+      const keysHint = answeredQs.map(q => '"' + q.id + '":{"g":"잘한 점 1개","i":"가장 중요한 개선점 1개","q":"수정 질문 1개"}').join(',');
+      const sys = [
+        '당신은 대학생 진로 학습 계획 코치입니다. 대필 금지.',
+        '목표 레벨: LV' + l.n + '(' + l.name + ') - ' + l.ai + '.',
+        '규칙:',
+        '1) 각 답변마다 반드시 잘한 점(g) 1개, 가장 중요한 개선점(i) 1개, 수정 질문(q) 1개를 각각 1~2문장으로 작성하세요.',
+        '2) 답변에 행동·산출물·기준이 이미 포함돼 있다면 같은 요소를 다시 쓰거나 추가하라고 하지 말고, 현실성(시간·범위·실행 가능성)이나 검증 방법(달성 확인 방식·기준의 엄격함)을 점검하세요.',
+        '3) 각 항목(g, i, q)에는 학습자 답변 속 실제 단어나 구절을 작은따옴표(\'...\')로 짧게 인용해 근거를 드러내세요.',
+        '4) 단순 재인용·말 바꿔 반복·추상적 격려("시간을 효율적으로 활용하세요" 등)는 금지합니다. 인용한 부분에서 빠진 조건, 시간·분량 대비 현실성, 구체적 검증 기준이나 시간 배분·방해 요인 대안 등 학습자가 놓친 새로운 관점을 짚어 바로 고칠 수 있게 안내하세요.',
+        'JSON만 출력: {' + keysHint + ',"s":"답변 근거를 담은 전체 총평 2문장"}'
+      ].join('\n');
       const payload = JSON.stringify({
         model: $('apiModel').value.trim(),
         temperature: 0.3,
-        max_tokens: 450,
+        max_tokens: 900,
         messages: [
           { role: 'system', content: sys },
-          { role: 'user', content: '역량:' + skill + '\n' + qa }
+          { role: 'user', content: '역량: ' + skill + '\n' + qa }
         ]
       });
       const url = $('apiUrl').value.trim();
@@ -726,19 +921,27 @@
             const json = JSON.parse(data.choices[0].message.content.replace(/```json|```/g, '').trim());
             state.feedbacks = {};
             QUESTIONS.forEach(q => {
-              const flat = json[q.id];
+              const raw = json[q.id];
               const arrItem = (json.feedbacks || []).find(x => x.qid === q.id);
-              const comment = typeof flat === 'string' ? flat : (arrItem && arrItem.comment);
-              if (comment) { state.feedbacks[q.id] = comment; }
+              if (raw && typeof raw === 'object') {
+                const g = raw.g || raw.good || '';
+                const i = raw.i || raw.improve || '';
+                const rq = raw.q || raw.question || '';
+                if (g || i || rq) state.feedbacks[q.id] = { g, i, q: rq };
+              } else {
+                const comment = typeof raw === 'string' ? raw : (arrItem && arrItem.comment);
+                if (comment) state.feedbacks[q.id] = comment;
+              }
             });
             state.summary = json.s || json.summary || '';
             state.lastAiKey = reqKey;
+            state.viewAll = true;
             save();
             renderQuestions();
-            $('aiSummary').innerHTML = '<b>총평</b>\n' + esc(state.summary); $('aiSummary').classList.add('on');
+            renderSummary();
             const tok = data.usage && data.usage.total_tokens ? ' (사용 토큰: ' + data.usage.total_tokens + ')' : '';
             st.className = 'status ok';
-            st.textContent = '피드백 완료' + tok + '. 각 질문 아래 피드백을 참고하여 답변을 수정해 보세요.';
+            st.textContent = '피드백 완료' + tok + '. 2단계를 전체 보기로 펼쳤습니다. 아래 버튼으로 질문별 피드백 위치로 바로 이동할 수 있어요.';
             return;
           }
           const detail = await readApiError(res);
@@ -796,7 +999,7 @@
     }
     load();
     renderLevels(); renderQuestions();
-    if (state.summary) { $('aiSummary').innerHTML = '<b>총평</b>\n' + esc(state.summary); $('aiSummary').classList.add('on'); }
+    renderSummary();
     $('skill').value = state.skill || '';
     $('skill').oninput = e => { state.skill = e.target.value; renderHints(); save() };
     $('viewToggleBtn').onclick = () => { state.viewAll = !state.viewAll; save(); renderQuestions() };

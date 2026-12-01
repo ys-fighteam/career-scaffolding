@@ -4,7 +4,9 @@
 # ONGIL_V93_FEEDBACK_REDUCTION
 # PATHFINDER v7: learner-guided practice; no formal post-test or rubric comparison
 # PATHFINDER v5.2 ADDITIVE: 기존 기능 유지, 새 목표/경험 점검 추가
+import html
 import json
+import time
 import uuid
 import calendar as pycalendar
 import urllib.request
@@ -13,8 +15,24 @@ from datetime import datetime, date, timedelta
 import streamlit as st
 import streamlit.components.v1 as components
 import pandas as pd
-from pathfinder_enhancements_v52 import (render_goal_level, get_goal_level, render_experience_review, additional_exports)
-from pathfinder_guidance_v7 import (render_example_cards, render_stage_scaffold, render_unified_help, render_linkareer_panel, render_plan_summary_cards, render_ethics_disclosure)
+from pathfinder_enhancements_v52 import (
+    LEVEL_SHORT,
+    render_goal_level,
+    get_goal_level,
+    render_experience_review,
+    additional_exports,
+)
+from pathfinder_guidance_v7 import (
+    render_example_cards,
+    render_stage_scaffold,
+    render_unified_help,
+    render_linkareer_panel,
+    render_plan_summary_cards,
+    render_ethics_disclosure,
+    render_writing_criteria,
+    render_writing_examples,
+    render_ai_feedback_card,
+)
 
 # ==============================================================================
 # 1. 설정 및 직무별 핵심 하위능력요소 DB (CFG)
@@ -893,6 +911,7 @@ def init_session_state():
         "ind_answers": {},              # 6단계 독립 미션용 답변 (Dict)
         "review_checks": {},            # 5단계 자기점검 체크리스트 상태
         "ai_hints": {},                 # 생성된 AI 힌트 캐시
+        "overall_ai_cache": {},         # 5단계 전체 계획 통합 AI 피드백 캐시
         "openai_api_key": "",           # OpenAI API Key
         "hint_mode": "default",         # 'ai' (API 키 입력 시) 또는 'default' (미입력 시 기본 힌트)
         "_last_rendered_step": None,    # 단계 전환 감지용 상태
@@ -1049,14 +1068,132 @@ def _build_question_context(question_id: str, skill: str) -> str:
     return "\n".join(lines) if lines else "- (이전 문항 입력 정보 없음)"
 
 
-def get_ai_scaffolding_hint(question_id: str, job_title: str, skill: str, current_answer: str, api_key: str) -> str:
+LEVEL_AI_GUIDES = {
+    1: "초심자: 쉬운 말 사용, 개선점·질문에서 작은 첫 행동 1개 방향 제시",
+    2: "기초: 표준 절차나 짧은 예시 방향을 짚고 본인 상황에 맞게 수정 유도",
+    3: "중급: 절차 제시 금지, 구체화 중심의 개선점·수정 질문",
+    4: "숙련: 절차 제시 금지, 가정·우선순위 점검 중심의 개선점·수정 질문",
+    5: "독립: 방법 제시 금지, 일정·검증·리스크 메타 점검 중심의 개선점·수정 질문",
+}
+
+
+def _clean_json_text(raw: str) -> str:
+    txt = str(raw or "").strip()
+    if txt.startswith("```"):
+        txt = txt.replace("```json", "").replace("```", "").strip()
+    return txt
+
+
+def _parse_structured_feedback(raw_text: str):
+    """Parse {g, i, q} JSON from AI response; return dict or fallback text."""
+    cleaned = _clean_json_text(raw_text)
+    try:
+        parsed = json.loads(cleaned)
+    except json.JSONDecodeError:
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start != -1 and end > start:
+            try:
+                parsed = json.loads(cleaned[start:end + 1])
+            except json.JSONDecodeError:
+                return cleaned
+        else:
+            return cleaned
+    if isinstance(parsed, dict):
+        g = str(parsed.get("g") or parsed.get("good") or "").strip()
+        i = str(parsed.get("i") or parsed.get("improve") or "").strip()
+        q = str(parsed.get("q") or parsed.get("question") or "").strip()
+        if g or i or q:
+            return {"g": g, "i": i, "q": q}
+    return cleaned
+
+
+def _extract_error_detail(body_text: str) -> str:
+    try:
+        j = json.loads(body_text)
+        if isinstance(j, dict) and isinstance(j.get("error"), dict) and j["error"].get("message"):
+            return str(j["error"]["message"])
+    except Exception:
+        pass
+    return str(body_text or "")[:160]
+
+
+def _call_openai_chat(payload_dict: dict, api_key: str, max_attempts: int = 3) -> tuple[dict | None, str | None]:
+    """Call OpenAI chat completions in both Stlite(Pyodide) and standard Python with 401/429 handling."""
+    req_payload = json.dumps(payload_dict, ensure_ascii=False)
+    url = "https://api.openai.com/v1/chat/completions"
+
+    for attempt in range(1, max_attempts + 1):
+        status_code = None
+        body_text = ""
+        retry_after = 0
+        try:
+            try:
+                from js import XMLHttpRequest  # type: ignore
+
+                xhr = XMLHttpRequest.new()
+                xhr.open("POST", url, False)
+                xhr.setRequestHeader("Content-Type", "application/json")
+                xhr.setRequestHeader("Authorization", f"Bearer {api_key}")
+                xhr.send(req_payload)
+                status_code = int(xhr.status)
+                body_text = str(xhr.responseText or "")
+                try:
+                    ra = xhr.getResponseHeader("retry-after")
+                    retry_after = int(ra) if ra and str(ra).isdigit() else 0
+                except Exception:
+                    retry_after = 0
+            except ImportError:
+                req = urllib.request.Request(
+                    url,
+                    data=req_payload.encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {api_key}",
+                    },
+                    method="POST",
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=15) as resp:
+                        status_code = int(resp.status)
+                        body_text = resp.read().decode("utf-8")
+                except urllib.error.HTTPError as herr:
+                    status_code = int(herr.code)
+                    body_text = herr.read().decode("utf-8", errors="replace")
+                    ra = herr.headers.get("Retry-After") if herr.headers else None
+                    retry_after = int(ra) if ra and str(ra).isdigit() else 0
+
+            if status_code == 200:
+                return json.loads(body_text), None
+
+            detail = _extract_error_detail(body_text)
+            if status_code == 401:
+                return None, f"API 키가 올바르지 않습니다(401). {detail}"
+            if status_code == 429:
+                if "insufficient_quota" in detail or "billing" in detail.lower():
+                    return None, f"이 키의 사용량(크레딧)이 소진되었습니다. 결제 또는 키 확인이 필요해요. ({detail})"
+                if attempt < max_attempts:
+                    delay = min(retry_after if retry_after > 0 else (2 ** attempt), 6)
+                    time.sleep(delay)
+                    continue
+                return None, f"요청이 너무 잦아 일시 제한되었습니다(429). 1~2분 뒤 다시 시도해 주세요. ({detail})"
+            return None, f"API 오류({status_code}): {detail}"
+        except Exception as exc:
+            return None, (
+                f"AI 연결이 완료되지 않았어요 ({type(exc).__name__}). "
+                "지금은 작성 기준과 단계별 기본 질문을 참고해 직접 답변을 작성해 주세요."
+            )
+    return None, "AI 응답을 받지 못했습니다. 잠시 후 다시 시도해 주세요."
+
+
+def get_ai_scaffolding_hint(question_id: str, job_title: str, skill: str, current_answer: str, api_key: str):
     """
-    Q03·Q04·Q09·Q10 전용 맞춤 AI 스캐폴딩 힌트 생성 함수.
-    OpenAI API Key가 입력된 경우 문항별 전용 프롬프트와 학습자 맥락을 조합해 호출하며,
-    답을 대신 작성해주지 않고 스스로 생각할 수 있는 스캐폴딩 질문과 팁을 제공합니다.
+    문항별 맞춤 AI 스캐폴딩 피드백 생성 함수.
+    목표 레벨(LV1~LV5)과 학습자 맥락을 반영하여 매번
+    잘한 점(g) 1개 - 가장 중요한 개선점(i) 1개 - 수정 질문(q) 1개를 JSON으로 반환합니다.
     """
     if not api_key:
-        return "시작 화면이나 사이드바에 OpenAI API Key를 입력하면 AI 맞춤 힌트를 사용할 수 있습니다."
+        return "시작 화면이나 사이드바에 OpenAI API Key를 입력하면 AI 피드백을 사용할 수 있습니다."
 
     q_info = CFG["questions"].get(question_id, {})
     base_hint = q_info.get("default_hint", "")
@@ -1064,78 +1201,159 @@ def get_ai_scaffolding_hint(question_id: str, job_title: str, skill: str, curren
     question_ai_prompt = q_info.get("ai_prompt", "")
     job_task = CFG["jobs_db"].get(st.session_state.job_category, {}).get(job_title, {}).get("task", "")
     learner_context = _build_question_context(question_id, skill)
+    goal_lv = get_goal_level(st.session_state)
+    lv_name = LEVEL_SHORT[goal_lv - 1]
+    lv_guide = LEVEL_AI_GUIDES.get(goal_lv, LEVEL_AI_GUIDES[3])
+    draft = (current_answer or "").strip()
 
-    system_msg = (
-        "당신은 대학생의 진로 학습 계획 수립을 돕는 교육공학 스캐폴딩 코치입니다. "
-        "절대로 학습자를 대신해 답안이나 계획을 완성해서 써주지 마세요. "
-        "아래 문항별 코칭 지침과 학습자의 직무·역량·이전 작성 맥락을 반영하여, "
-        "학습자가 스스로 생각을 구체화할 수 있도록 1) 핵심 관점 팁 1~2문장, 2) 성찰을 유도하는 구체적인 후속 질문 2가지를 한국어로 간결하게 제시하세요.\n\n"
-        f"[문항별 코칭 지침 - {question_id} ({q_info.get('label', '')})]\n{question_ai_prompt}"
-    )
+    system_msg = "\n".join([
+        "당신은 대학생 진로 학습 계획 코치입니다. 대필 금지.",
+        f"목표 레벨: LV{goal_lv}({lv_name}) - {lv_guide}.",
+        f"문항별 코칭 지침({question_id} · {q_info.get('label', '')}): {question_ai_prompt}",
+        "규칙:",
+        "1) 반드시 잘한 점(g) 1개, 가장 중요한 개선점(i) 1개, 수정 질문(q) 1개를 각각 1~2문장으로 작성하세요.",
+        "2) 답변에 행동·산출물·기준이 이미 포함돼 있다면 같은 요소를 다시 쓰거나 추가하라고 하지 말고, 현실성(시간·범위·실행 가능성)이나 검증 방법(달성 확인 방식·기준의 엄격함)을 점검하세요.",
+        "3) 각 항목(g, i, q)에는 학습자 답변 속 실제 단어나 구절을 작은따옴표('...')로 짧게 인용해 근거를 드러내세요. (아직 초안이 비어 있으면 이전 맥락이나 선택한 역량을 근거로 짧게 인용하세요.)",
+        "4) 단순 재인용·말 바꿔 반복·추상적 격려(\"시간을 효율적으로 활용하세요\" 등)는 금지합니다. 인용한 부분에서 빠진 조건, 시간·분량 대비 현실성, 구체적 검증 기준이나 시간 배분·방해 요인 대안 등 학습자가 놓친 새로운 관점을 짚어 바로 고칠 수 있게 안내하세요.",
+        'JSON만 출력: {"g":"잘한 점 1개","i":"가장 중요한 개선점 1개","q":"수정 질문 1개"}',
+    ])
     user_msg = (
         f"- 희망 직무: {job_title} (대표 업무: {job_task})\n"
         f"- 집중 핵심 역량: {skill}\n"
         f"- 현재 문항({question_id}): {prompt_text}\n"
         f"- 기본 가이드: {base_hint}\n"
         f"[학습자 맥락 정보]\n{learner_context}\n"
-        f"- 현재 문항에 작성 중인 초안: {current_answer.strip() or '(아직 작성 전)'}"
+        f"- 현재 문항 초안: {draft or '(아직 작성 전)'}"
     )
 
-    try:
-        req_payload = json.dumps(
-            {
-                "model": "gpt-4o-mini",
-                "messages": [
-                    {"role": "system", "content": system_msg},
-                    {"role": "user", "content": user_msg},
-                ],
-                "temperature": 0.6,
-                "max_tokens": 350,
-            }
-        )
-        # Stlite (Pyodide WebAssembly 브라우저 환경) 및 일반 Python 환경 모두 지원
-        try:
-            from js import XMLHttpRequest  # type: ignore
+    resp_data, err = _call_openai_chat(
+        {
+            "model": "gpt-4o-mini",
+            "messages": [
+                {"role": "system", "content": system_msg},
+                {"role": "user", "content": user_msg},
+            ],
+            "temperature": 0.3,
+            "max_tokens": 450,
+        },
+        api_key,
+    )
+    if err:
+        return err
+    raw_content = resp_data["choices"][0]["message"]["content"].strip()
+    return _parse_structured_feedback(raw_content)
 
-            xhr = XMLHttpRequest.new()
-            xhr.open("POST", "https://api.openai.com/v1/chat/completions", False)
-            xhr.setRequestHeader("Content-Type", "application/json")
-            xhr.setRequestHeader("Authorization", f"Bearer {api_key}")
-            xhr.send(req_payload)
-            if xhr.status == 200:
-                resp_data = json.loads(xhr.responseText)
-                ai_text = resp_data["choices"][0]["message"]["content"].strip()
-                return f"**AI 스캐폴딩 코치 ({question_id} · {job_title})**\n\n{ai_text}"
-            raise RuntimeError(f"HTTP {xhr.status}")
-        except ImportError:
-            req = urllib.request.Request(
-                "https://api.openai.com/v1/chat/completions",
-                data=req_payload.encode("utf-8"),
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {api_key}",
-                },
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                resp_data = json.loads(resp.read().decode("utf-8"))
-                ai_text = resp_data["choices"][0]["message"]["content"].strip()
-                return f"**AI 스캐폴딩 코치 ({question_id} · {job_title})**\n\n{ai_text}"
-    except Exception as exc:
-        # Network/API failures must not be misrepresented as AI-generated guidance.
-        return (
-            f"AI 연결이 완료되지 않았어요 ({type(exc).__name__}). "
-            "지금은 아래의 단계별 기본 질문을 참고해 직접 답변을 작성해 주세요. "
-            "API 키와 사용량·네트워크 연결을 확인한 다음 다시 시도할 수 있어요."
-        )
+
+OVERALL_FEEDBACK_QIDS = ["Q04", "Q05", "Q07", "Q08", "Q09", "Q10", "Q13"]
+
+
+def get_overall_plan_ai_feedback(api_key: str) -> dict:
+    """
+    STEP 5 전체 계획 통합 AI 피드백 생성.
+    작성된 핵심 문항마다 잘한 점(g) 1개 - 가장 중요한 개선점(i) 1개 - 수정 질문(q) 1개와 전체 총평(s)을 반환합니다.
+    """
+    if not api_key:
+        return {"error": "시작 화면이나 사이드바에서 OpenAI API Key를 먼저 입력해 주세요."}
+
+    answers = st.session_state.get("answers", {})
+    answered_qids = [qid for qid in OVERALL_FEEDBACK_QIDS if (answers.get(qid) or "").strip()]
+    if not answered_qids:
+        return {"error": "피드백을 받을 작성 답변이 아직 없어요. 목표나 활동을 먼저 입력해 주세요."}
+
+    job_title = st.session_state.get("job_title", "")
+    skill = st.session_state.get("skill", "")
+    goal_lv = get_goal_level(st.session_state)
+    lv_name = LEVEL_SHORT[goal_lv - 1]
+    lv_guide = LEVEL_AI_GUIDES.get(goal_lv, LEVEL_AI_GUIDES[3])
+
+    qa_lines = []
+    for qid in answered_qids:
+        label = CFG["questions"][qid]["label"]
+        text = " ".join(answers[qid].strip().split())[:220]
+        qa_lines.append(f"{qid}({label}): {text}")
+    qa_block = "\n".join(qa_lines)
+
+    req_key = f"v3|{goal_lv}|{job_title}|{skill}|{qa_block}"
+    cache = st.session_state.get("overall_ai_cache", {})
+    if isinstance(cache, dict) and cache.get("req_key") == req_key and cache.get("summary"):
+        return {**cache, "cached": True}
+
+    keys_hint = ",".join(
+        f'"{qid}":{{"g":"잘한 점 1개","i":"가장 중요한 개선점 1개","q":"수정 질문 1개"}}'
+        for qid in answered_qids
+    )
+    system_msg = "\n".join([
+        "당신은 대학생 진로 학습 계획 코치입니다. 대필 금지.",
+        f"목표 레벨: LV{goal_lv}({lv_name}) - {lv_guide}.",
+        "규칙:",
+        "1) 각 답변마다 반드시 잘한 점(g) 1개, 가장 중요한 개선점(i) 1개, 수정 질문(q) 1개를 각각 1~2문장으로 작성하세요.",
+        "2) 답변에 행동·산출물·기준이 이미 포함돼 있다면 같은 요소를 다시 쓰거나 추가하라고 하지 말고, 현실성(시간·범위·실행 가능성)이나 검증 방법(달성 확인 방식·기준의 엄격함)을 점검하세요.",
+        "3) 각 항목(g, i, q)에는 학습자 답변 속 실제 단어나 구절을 작은따옴표('...')로 짧게 인용해 근거를 드러내세요.",
+        "4) 단순 재인용·말 바꿔 반복·추상적 격려(\"시간을 효율적으로 활용하세요\" 등)는 금지합니다. 인용한 부분에서 빠진 조건, 시간·분량 대비 현실성, 구체적 검증 기준이나 시간 배분·방해 요인 대안 등 학습자가 놓친 새로운 관점을 짚어 바로 고칠 수 있게 안내하세요.",
+        f'JSON만 출력: {{{keys_hint},"s":"답변 근거를 담은 전체 총평 2문장"}}',
+    ])
+    user_msg = f"희망 직무: {job_title}\n집중 역량: {skill}\n{qa_block}"
+
+    resp_data, err = _call_openai_chat(
+        {
+            "model": "gpt-4o-mini",
+            "messages": [
+                {"role": "system", "content": system_msg},
+                {"role": "user", "content": user_msg},
+            ],
+            "temperature": 0.3,
+            "max_tokens": 1200,
+        },
+        api_key,
+    )
+    if err:
+        return {"error": err}
+
+    raw_content = resp_data["choices"][0]["message"]["content"].strip()
+    cleaned = _clean_json_text(raw_content)
+    try:
+        parsed = json.loads(cleaned)
+    except json.JSONDecodeError:
+        start, end = cleaned.find("{"), cleaned.rfind("}")
+        if start != -1 and end > start:
+            try:
+                parsed = json.loads(cleaned[start:end + 1])
+            except json.JSONDecodeError:
+                return {"error": "AI 응답 형식을 해석하지 못했어요. 다시 시도해 주세요."}
+        else:
+            return {"error": "AI 응답 형식을 해석하지 못했어요. 다시 시도해 주세요."}
+
+    feedbacks = {}
+    for qid in answered_qids:
+        raw_item = parsed.get(qid)
+        if isinstance(raw_item, dict):
+            g = str(raw_item.get("g") or raw_item.get("good") or "").strip()
+            i = str(raw_item.get("i") or raw_item.get("improve") or "").strip()
+            q = str(raw_item.get("q") or raw_item.get("question") or "").strip()
+            if g or i or q:
+                feedbacks[qid] = {"g": g, "i": i, "q": q}
+        elif isinstance(raw_item, str) and raw_item.strip():
+            feedbacks[qid] = raw_item.strip()
+
+    result = {
+        "req_key": req_key,
+        "feedbacks": feedbacks,
+        "summary": str(parsed.get("s") or parsed.get("summary") or "").strip(),
+        "tokens": (resp_data.get("usage") or {}).get("total_tokens"),
+        "cached": False,
+    }
+    st.session_state["overall_ai_cache"] = result
+    return result
 
 
 def render_question_block(qid: str, disabled: bool = False):
-    """Small, numbered-in-context input; existing answer and AI keys unchanged."""
+    """Small, numbered-in-context input with always-visible criteria and optional examples."""
     q = CFG["questions"][qid]
     badge = " (선택)" if not q["required"] else ""
     st.markdown(f"**{q['label']}{badge}**")
     st.caption(q["prompt"])
+    if not disabled:
+        render_writing_criteria(st, qid)
     previous = st.session_state.answers.get(qid, "")
     result = st.text_area(
         label=f"{qid}_{q['label']}",
@@ -1148,6 +1366,17 @@ def render_question_block(qid: str, disabled: bool = False):
     )
     if not disabled:
         st.session_state.answers[qid] = result
+        trimmed = result.strip()
+        status_text = (
+            "초안 작성됨 · 작성 기준을 확인해 보세요"
+            if trimmed
+            else "입력 전 · 길이보다 내용이 중요해요"
+        )
+        st.markdown(
+            f'<div class="og-q-meta"><span>{status_text}</span><span>{len(trimmed)}자</span></div>',
+            unsafe_allow_html=True,
+        )
+        render_writing_examples(st, st.session_state, CFG, qid)
         # One optional unified help panel; no separate chip row or multi-button bar.
         render_unified_help(st, st.session_state, CFG, qid,
                             ai_callback=get_ai_scaffolding_hint)
@@ -1329,7 +1558,7 @@ def render_sidebar():
             value=st.session_state.openai_api_key,
             type="password",
             placeholder="sk-... (미입력 시 기본 힌트)",
-            help="API 키 입력 시 Q03·Q04·Q09·Q10에서 AI 맞춤 힌트를 사용할 수 있습니다.",
+            help="API 키 입력 시 문항별 AI 피드백(잘한 점·개선점·수정 질문)과 5단계 전체 계획 AI 피드백을 사용할 수 있습니다.",
         )
         st.session_state.openai_api_key = api_key_input.strip()
         st.session_state.hint_mode = "ai" if st.session_state.openai_api_key else "default"
@@ -1610,6 +1839,40 @@ def render_s05():
             key="v93_plan_adjustment", height=85,
             placeholder="예: 시험 기간에는 학습 시간을 줄이기")
         st.session_state.answers["Q14"] = adjustment
+
+    st.divider()
+    st.markdown("#### 전체 계획 AI 피드백 받기 (선택)")
+    st.caption("지금까지 작성한 목표·활동·일정·첫 행동을 목표 레벨에 맞춰 한 번에 점검해요. 매 문항마다 잘한 점 1개 · 가장 중요한 개선점 1개 · 수정 질문 1개를 제시합니다.")
+    api_key = st.session_state.get("openai_api_key", "").strip()
+    if api_key:
+        if st.button("전체 계획 AI 피드백 받기", icon=":material/auto_awesome:", key="v95_overall_ai_btn"):
+            with st.spinner("작성한 계획 전체를 분석해 문항별 피드백과 총평을 준비하고 있습니다..."):
+                st.session_state["_overall_ai_last_status"] = get_overall_plan_ai_feedback(api_key)
+        last_status = st.session_state.get("_overall_ai_last_status")
+        if isinstance(last_status, dict) and last_status.get("error"):
+            st.error(last_status["error"])
+        elif isinstance(last_status, dict) and last_status.get("cached"):
+            st.caption("이전과 동일한 내용이라 API 호출을 생략했어요. 답변이나 목표 레벨을 수정한 뒤 다시 요청해 주세요.")
+        cached_overall = st.session_state.get("overall_ai_cache")
+        if isinstance(cached_overall, dict) and (cached_overall.get("summary") or cached_overall.get("feedbacks")):
+            if cached_overall.get("summary"):
+                tok = cached_overall.get("tokens")
+                tok_suffix = f" (사용 토큰: {tok})" if tok else ""
+                st.markdown(
+                    '<div class="og-fb-card og-fb-summary">'
+                    f'<div class="og-fb-title">전체 총평{html.escape(tok_suffix)}</div>'
+                    f'<div class="og-fb-summary-text">{html.escape(cached_overall["summary"])}</div>'
+                    '</div>',
+                    unsafe_allow_html=True,
+                )
+            for qid in OVERALL_FEEDBACK_QIDS:
+                fb = (cached_overall.get("feedbacks") or {}).get(qid)
+                if fb:
+                    q_label = CFG["questions"][qid]["label"]
+                    render_ai_feedback_card(st, fb, title=f"AI 피드백 · {q_label}")
+    else:
+        st.caption("사이드바 또는 시작 화면에서 OpenAI API Key를 입력하면 전체 계획 AI 피드백을 받을 수 있어요. 키가 없어도 위 자기점검으로 계획을 완성할 수 있습니다.")
+
     render_navigation(next_label="마지막 선택 활동으로")
 
 
@@ -1895,6 +2158,28 @@ def render_v9_theme():
     [data-testid="stMainBlockContainer"] .ongil-v9-question-step {font-size:.84rem!important;color:#7257DB!important;}
     [data-testid="stMainBlockContainer"] .ongil-v9-prompt {font-size:clamp(1.2rem,2.1vw,1.47rem)!important;}
     [data-testid="stMainBlockContainer"] div[data-testid="stVerticalBlockBorderWrapper"] {box-shadow:none!important;}
+    /* ON-GIL P0-2 & Structured AI Feedback (expanded from simple version) */
+    .og-criteria { margin: 6px 0 10px; padding: 12px 15px; background: #F5F7FF;
+      border: 1px solid #E0E6F7; border-radius: 12px; }
+    .og-criteria-title { font-weight: 760; color: #2C3C64; font-size: .86rem; margin-bottom: 4px; }
+    .og-criteria-lead { color: #586579; font-size: .80rem; margin-bottom: 5px; }
+    .og-criteria ul { margin: 4px 0 0; padding-left: 20px; font-size: .85rem; color: #334155; }
+    .og-criteria li { padding: 1px 0; line-height: 1.5; }
+    .og-q-meta { display:flex; justify-content:space-between; align-items:center;
+      font-size: .78rem; color: #67657E; margin: -6px 0 8px; }
+    .og-fb-card { margin: 8px 0 12px; padding: 13px 15px; background: #F8F7FF;
+      border: 1px solid #E4DFFE; border-left: 4px solid #6246EA; border-radius: 12px; }
+    .og-fb-card.og-fb-summary { background: #F4F1FF; border-left-color: #4B32C6; }
+    .og-fb-title { font-weight: 780; color: #4B32C6; font-size: .88rem; margin-bottom: 6px; }
+    .og-fb-summary-text { font-size: .88rem; line-height: 1.65; color: #252341; word-break: keep-all; }
+    .og-fb-item { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(98, 70, 234, .14);
+      font-size: .87rem; line-height: 1.6; color: #252341; word-break: keep-all; }
+    .og-fb-item:first-of-type { margin-top: 4px; }
+    .og-fb-tag { display: inline-block; font-weight: 750; font-size: .78rem;
+      padding: 2px 8px; border-radius: 999px; margin-right: 6px; vertical-align: baseline; }
+    .og-fb-tag.good { background: #E8F7EF; color: #166534; }
+    .og-fb-tag.improve { background: #FEF3E2; color: #9A5400; }
+    .og-fb-tag.question { background: #EDE9FE; color: #5B21B6; }
     @media (max-width: 780px) {
       .ongil-v92-intro {grid-template-columns:1fr;gap:9px;padding:26px 24px;}
       .ongil-v92-mini {padding:0;}

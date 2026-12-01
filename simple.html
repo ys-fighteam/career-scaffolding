@@ -855,7 +855,7 @@
       const drafted = isAnswered(q);
       const fb = state.feedbacks && state.feedbacks[q.id];
       const fbHtml = '<div class="fb' + (fb ? ' on' : '') + '" id="fb-' + q.id + '">' +
-        (fb ? '<b>AI 피드백</b>\n' + esc(fb) : '') + '</div>';
+        feedbackHtmlFor(fb) + '</div>';
       const navHtml = singleMode
         ? '<div class="q-actions">' +
             '<button type="button" class="btn ghost sm" id="prevQBtn"' + (idx === 0 ? ' disabled' : '') + '><span class="material-symbols-outlined">arrow_back</span>이전</button>' +
